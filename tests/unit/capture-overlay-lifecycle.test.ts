@@ -2,6 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLastCapture, setLastRegion } from '../../src/shared/storage';
 
 vi.mock('../../src/background/recording', () => ({ restoreRecBadge: vi.fn() }));
+vi.mock('../../src/shared/compose-capture', () => ({
+  stitchTiles: async (..._args: unknown[]) => {
+    events.push('stitchTiles');
+    if (failAt === 'stitchTiles') throw new Error('stitch failed');
+    return 'data:image/png;base64,finished';
+  },
+  cropTile: async (...args: unknown[]) => {
+    events.push('cropTile');
+    cropArgs = args;
+    if (failAt === 'cropTile') throw new Error('crop failed');
+    return 'data:image/png;base64,finished';
+  },
+}));
 vi.mock('../../src/shared/rating', () => ({ recordExportSuccess: vi.fn() }));
 vi.mock('../../src/shared/storage', () => ({
   getSettings: async () => ({
@@ -25,7 +38,7 @@ vi.mock('../../src/shared/storage', () => ({
 // real worker runs all lifecycle branches, timers, progress and delivery.
 let events: string[];
 let messages: Array<{ type: string }>;
-let listener: (message: unknown) => void;
+let listener: (message: unknown, sender?: { id?: string }) => void;
 let failAt: string | undefined;
 let captures: number;
 let overlayVisible: boolean;
@@ -43,6 +56,7 @@ function makeChrome() {
   const noop = vi.fn(async () => undefined);
   return {
     runtime: {
+      id: 'ext',
       onInstalled: { addListener: noop },
       onStartup: { addListener: noop },
       onMessage: {
@@ -138,16 +152,17 @@ function makeChrome() {
           if (switchTabAfterSelection) sourceTabActive = false;
         }
         if (name === 'copyImageToClipboard') result = true;
-        if (name === 'cropTile') cropArgs = args;
-        if (name === 'stitchTiles' || name === 'cropTile')
-          result = 'data:image/png;base64,finished';
+        if (name === 'stitchTiles' || name === 'cropTile') {
+          throw new Error(`${name} was injected into the page`);
+        }
         return [{ result }];
       },
     },
   };
 }
+const extensionSender = { id: 'ext', url: 'chrome-extension://ext/src/popup/index.html' };
 async function capture(mode = 'full-page') {
-  listener({ type: 'CAPTURE_REQUEST', mode });
+  listener({ type: 'CAPTURE_REQUEST', mode }, extensionSender);
   await vi.runAllTimersAsync();
 }
 
@@ -304,8 +319,8 @@ describe('screenshot capture overlay lifecycle', () => {
   });
 
   it('ignores overlapping capture requests to protect tile and overlay ownership', async () => {
-    listener({ type: 'CAPTURE_REQUEST', mode: 'full-page' });
-    listener({ type: 'CAPTURE_REQUEST', mode: 'visible' });
+    listener({ type: 'CAPTURE_REQUEST', mode: 'full-page' }, extensionSender);
+    listener({ type: 'CAPTURE_REQUEST', mode: 'visible' }, extensionSender);
     await vi.runAllTimersAsync();
     expect(captures).toBe(3);
     expect(messages.filter((m) => m.type === 'CAPTURE_COMPLETE')).toHaveLength(1);
