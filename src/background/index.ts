@@ -12,7 +12,8 @@ import {
   installDownloadFilenameGuard,
   waitForDownloadComplete,
 } from '../shared/download';
-import { saveCaptureImage } from '../shared/save-capture';
+import { captureDownloadName, saveCaptureImage } from '../shared/save-capture';
+import { downloadReachedDisk, notifySaveResult } from '../shared/save-notice';
 import { IS_FIREFOX } from '../shared/browser';
 /**
  * OpenScreenShot background service worker.
@@ -723,9 +724,12 @@ async function captureFullPage(tab: chrome.tabs.Tab): Promise<void> {
         h: Math.round(metrics.viewportHeight * dpr),
       };
   const canvasWidth = crop.w;
-  const persistHistory = !tab.incognito && (await getSettings()).keepCaptureHistory !== false;
-
-  await openCaptureProgress(windowId);
+  const earlySettings = await getSettings();
+  const persistHistory = !tab.incognito && earlySettings.keepCaptureHistory !== false;
+  // A direct image save has no completion window. PDF cannot be written here,
+  // so that action opens the editor instead of this window.
+  const directDownload = normalizeCaptureAction(earlySettings.captureAction) === 'download';
+  if (!directDownload) await openCaptureProgress(windowId);
   try {
     let tiles: TileSpec[] = [];
     const captureIds: string[] = [];
@@ -932,20 +936,39 @@ async function deliverCapture(
     return true;
   }
 
-  // The completion window writes the file itself, from a document. A
-  // `data:image` download started in this worker during capture is what Edge
-  // left at "starting" without writing a file; the same call after the
-  // window's PNG click did write one. Auto-save used to make that during-capture
-  // call. Visible/region/element never open the window, so they save through
-  // an offscreen blob. Editor / clipboard results use the same window
-  // auto-save (「截图已就绪」).
+  // Image downloads skip the completion window and write through an offscreen
+  // blob. PDF cannot be written that way, so it opens the editor. Editor and
+  // clipboard results still use the completion window when one was opened.
+  const capture = { dataUrl, title, url, width, height };
+  if (settings.defaultFormat === 'pdf') {
+    if (!(await finishCaptureProgress('download', windowId, captureId, { keepAfterDownload }))) {
+      await chrome.tabs.create({
+        url: `${EDITOR_URL}?capture=${captureId}&pdf=1`,
+        windowId,
+      });
+      await restoreRecBadge();
+    }
+    return true;
+  }
   const shown = await finishCaptureProgress('download', windowId, captureId, {
     keepAfterDownload,
   });
   if (!shown) {
+    const filename = captureDownloadName(capture, settings);
     try {
-      await saveCaptureImage({ dataUrl, title, url, width, height }, settings);
+      const id = await saveCaptureImage(capture, settings);
+      const ok = await downloadReachedDisk(id);
+      await notifySaveResult(filename, ok);
+      if (!ok) {
+        broadcast({
+          type: 'CAPTURE_ERROR',
+          code: 'quick-action',
+          message: chrome.i18n.getMessage('errSave'),
+        });
+        return false;
+      }
     } catch {
+      await notifySaveResult(filename, false);
       broadcast({
         type: 'CAPTURE_ERROR',
         code: 'quick-action',
@@ -969,16 +992,39 @@ async function deliverCaptureParts(captureIds: string[], windowId: number): Prom
   await closeCaptureProgress();
   const settings = await getSettings();
   if (normalizeCaptureAction(settings.captureAction) === 'download') {
+    if (settings.defaultFormat === 'pdf') {
+      for (const [i, id] of captureIds.entries()) {
+        await chrome.tabs.create({
+          url: `${EDITOR_URL}?capture=${id}&pdf=1`,
+          windowId,
+          active: i === 0,
+        });
+      }
+      await restoreRecBadge();
+      return true;
+    }
     try {
       for (const [i, id] of captureIds.entries()) {
         const capture = await openCapture(id);
         if (!capture) throw new Error('capture part missing');
-        await saveCaptureImage(
-          capture,
-          settings,
-          settings.defaultFormat === 'pdf' ? 'png' : settings.defaultFormat,
-          `_part${i + 1}of${captureIds.length}`,
-        );
+        const suffix = `_part${i + 1}of${captureIds.length}`;
+        const filename = captureDownloadName(capture, settings, settings.defaultFormat, suffix);
+        try {
+          const downloadId = await saveCaptureImage(
+            capture,
+            settings,
+            settings.defaultFormat,
+            suffix,
+          );
+          const ok = await downloadReachedDisk(downloadId);
+          await notifySaveResult(filename, ok);
+          if (!ok) throw new Error('download interrupted');
+        } catch (err) {
+          if (!(err instanceof Error) || err.message !== 'download interrupted') {
+            await notifySaveResult(filename, false);
+          }
+          throw err;
+        }
       }
     } catch {
       broadcast({

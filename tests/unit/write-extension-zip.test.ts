@@ -1,7 +1,10 @@
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   ZIP_STEM,
+  RELEASE_DIR,
   zipFileName,
+  zipOutputFile,
   toZipName,
   isUnsafeZipName,
   buildZip,
@@ -13,6 +16,8 @@ describe('Chromium-safe extension zip', () => {
   it('names the sideload archive openscreenshotExt-v*.zip', () => {
     expect(ZIP_STEM).toBe('openscreenshotExt');
     expect(zipFileName('2.5.2.4')).toBe('openscreenshotExt-v2.5.2.4.zip');
+    expect(RELEASE_DIR).toBe('release');
+    expect(zipOutputFile('2.5.2.4')).toBe(join('release', 'openscreenshotExt-v2.5.2.4.zip'));
   });
 
   it('normalizes Windows separators to forward slashes', () => {

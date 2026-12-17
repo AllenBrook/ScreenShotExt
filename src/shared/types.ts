@@ -215,6 +215,11 @@ export interface Settings {
    * has finished saving. Default on: the window stays until the user closes it.
    */
   keepCompletionWindowAfterDownload: boolean;
+  /**
+   * After a direct image save, show a system notice with the file name, or a
+   * failure notice. PDF still opens the editor and does not use this notice.
+   */
+  showSaveNotification: boolean;
   /** When true, a toolbar-icon click captures the full page instead of opening the popup. */
   expressMode: boolean;
   /**
@@ -253,6 +258,7 @@ export const DEFAULT_SETTINGS: Settings = {
   captureDelay: 0,
   captureAction: 'editor',
   keepCompletionWindowAfterDownload: true,
+  showSaveNotification: true,
   // On by default: the toolbar icon is the one-click full-page capture.
   // Existing installs are flipped once by migrateExpressDefault (storage.ts).
   expressMode: true,

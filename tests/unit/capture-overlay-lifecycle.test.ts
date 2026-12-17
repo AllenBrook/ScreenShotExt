@@ -22,7 +22,7 @@ vi.mock('../../src/shared/storage', () => ({
     captureAction,
     expressMode: true,
     filenameTemplate: 'shot',
-    defaultFormat: 'png',
+    defaultFormat,
     quality: 0.92,
     keepCompletionWindowAfterDownload,
   }),
@@ -48,6 +48,8 @@ let innerScroller: boolean;
 let cropArgs: unknown[];
 let captureAction: 'editor' | 'clipboard' | 'download';
 let keepCompletionWindowAfterDownload: boolean;
+let defaultFormat: 'png' | 'pdf';
+let openedUrls: string[];
 let sourceTabActive: boolean;
 let switchTabAfterSelection: boolean;
 let switchTabBeforeSnapshot: boolean;
@@ -100,8 +102,9 @@ function makeChrome() {
       query: async () => [
         { id: sourceTabActive ? 7 : 8, windowId: 1, url: 'https://example.com', title: 'Example' },
       ],
-      create: async (details: { windowId: number }) => {
+      create: async (details: { windowId: number; url?: string }) => {
         expect(details.windowId).toBe(1);
+        if (details.url) openedUrls.push(details.url);
         events.push('deliver');
         if (failAt === 'deliver') throw new Error('delivery failed');
       },
@@ -186,6 +189,8 @@ beforeEach(async () => {
   cropArgs = [];
   captureAction = 'editor';
   keepCompletionWindowAfterDownload = true;
+  defaultFormat = 'png';
+  openedUrls = [];
   sourceTabActive = true;
   switchTabAfterSelection = false;
   switchTabBeforeSnapshot = false;
@@ -400,19 +405,14 @@ describe('screenshot capture overlay lifecycle', () => {
     expect(messages.some((m) => m.type === 'CAPTURE_COMPLETE')).toBe(true);
   });
 
-  it('defers a full-page download to the completion window so Edge actually saves', async () => {
+  it('saves a full-page image download without opening the completion window', async () => {
     captureAction = 'download';
-    fakeChrome.windows.get.mockImplementation(async () => ({}) as never);
     await capture();
-    expect(fakeChrome.downloads.download).not.toHaveBeenCalled();
-    expect(fakeChrome.windows.remove).not.toHaveBeenCalled();
-    expect(messages).toContainEqual({
-      type: 'CAPTURE_WINDOW_PROGRESS',
-      percent: 100,
-      result: 'download',
-      sourceWindowId: 1,
-      captureId: 'cap-1',
-      keepAfterDownload: true,
+    expect(fakeChrome.windows.create).not.toHaveBeenCalled();
+    expect(fakeChrome.downloads.download).toHaveBeenCalledWith({
+      url: 'data:application/octet-stream;filename=shot.png;base64,finished',
+      filename: 'shot.png',
+      saveAs: false,
     });
   });
 
@@ -426,20 +426,15 @@ describe('screenshot capture overlay lifecycle', () => {
     });
   });
 
-  it('tells the completion window it may close itself after the save', async () => {
+  it('opens the editor for a PDF download instead of writing a PNG', async () => {
     captureAction = 'download';
-    keepCompletionWindowAfterDownload = false;
-    fakeChrome.windows.get.mockImplementation(async () => ({}) as never);
-    await capture();
+    defaultFormat = 'pdf';
+    await capture('element');
     expect(fakeChrome.downloads.download).not.toHaveBeenCalled();
-    expect(messages).toContainEqual({
-      type: 'CAPTURE_WINDOW_PROGRESS',
-      percent: 100,
-      result: 'download',
-      sourceWindowId: 1,
-      captureId: 'cap-1',
-      keepAfterDownload: false,
-    });
+    expect(fakeChrome.windows.create).not.toHaveBeenCalled();
+    expect(openedUrls.some((url) => url.includes('capture=cap-1') && url.includes('pdf=1'))).toBe(
+      true,
+    );
   });
 
   it('passes keep-after-download on the editor ready window so 通用 can auto-close', async () => {

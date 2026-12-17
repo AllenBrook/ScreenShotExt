@@ -3,7 +3,8 @@ import { acceptProgressUpdate, type CaptureProgress } from '../background/captur
 import { copyImageToClipboard } from '../content/clipboard';
 import { waitForDownloadComplete } from '../shared/download';
 import { recordExportSuccess } from '../shared/rating';
-import { saveCaptureImage } from '../shared/save-capture';
+import { captureDownloadName, saveCaptureImage } from '../shared/save-capture';
+import { notifySaveResult } from '../shared/save-notice';
 import { getSettings, openCapture } from '../shared/storage';
 
 const status = document.querySelector<HTMLElement>('#status')!;
@@ -208,6 +209,7 @@ async function downloadCapture(
       return true;
     }
     const format = action === 'png' ? 'png' : settings.defaultFormat;
+    const filename = captureDownloadName(capture, settings, format);
     let saved = false;
     try {
       const id = await saveCaptureImage(capture, settings, format);
@@ -235,6 +237,7 @@ async function downloadCapture(
         saved = false;
       }
     }
+    await notifySaveResult(filename, saved);
     if (!saved) {
       showError('errSave');
       return false;

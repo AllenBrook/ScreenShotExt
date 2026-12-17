@@ -278,8 +278,36 @@
     "description": "Settings toggle: keep the OpenScreenShot completion window open after a download finishes."
   },
   "settingsKeepCompletionWindowHint": {
-    "message": "Désactivez pour fermer la fenêtre OpenScreenShot une fois le fichier enregistré.",
+    "message": "Les images sont enregistrées sans cette fenêtre. Si une fenêtre de fin est ouverte, la désactiver la ferme une fois le fichier enregistré.",
     "description": "Hint under the keep-completion-window toggle."
+  },
+  "settingsSaveNotification": {
+    "message": "Afficher un avis quand une capture est enregistrée",
+    "description": "Settings toggle: show a system notice after a direct screenshot save."
+  },
+  "settingsSaveNotificationHint": {
+    "message": "Après un enregistrement direct, indiquer le nom du fichier en cas de succès, ou signaler l'échec.",
+    "description": "Hint under the save-notification toggle."
+  },
+  "saveNotifySuccess": {
+    "message": "$FILENAME$ enregistré",
+    "description": "System notice after a screenshot file is saved. Placeholder is the file name.",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "shot.png"
+      }
+    }
+  },
+  "saveNotifyFailed": {
+    "message": "Impossible d'enregistrer $FILENAME$",
+    "description": "System notice when a screenshot file could not be saved. Placeholder is the file name.",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "shot.png"
+      }
+    }
   },
   "expressLabel": {
     "message": "Mode Express en un clic",

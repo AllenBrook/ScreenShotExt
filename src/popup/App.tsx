@@ -1416,6 +1416,28 @@ function SettingsView({
               }
             />
           </div>
+          <div class="settings-row settings-row-switch">
+            <div class="settings-copy">
+              <label class="settings-label" for="save-notification">
+                {t('settingsSaveNotification')}
+              </label>
+              <p class="settings-hint" id="save-notification-hint">
+                {t('settingsSaveNotificationHint')}
+              </p>
+            </div>
+            <input
+              id="save-notification"
+              type="checkbox"
+              class="switch"
+              aria-describedby="save-notification-hint"
+              checked={settings.showSaveNotification !== false}
+              onChange={(e) =>
+                onChange({
+                  showSaveNotification: (e.currentTarget as HTMLInputElement).checked,
+                })
+              }
+            />
+          </div>
         </section>
 
         <section {...panel('set-capture')} class="settings-group">

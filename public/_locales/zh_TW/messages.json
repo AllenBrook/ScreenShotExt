@@ -278,8 +278,36 @@
     "description": "Settings toggle: keep the OpenScreenShot completion window open after a download finishes."
   },
   "settingsKeepCompletionWindowHint": {
-    "message": "關閉後，截圖儲存完成即自動關閉此視窗。",
+    "message": "圖片會直接儲存，不顯示這個視窗。完成視窗出現時，關閉此開關會在儲存後關掉它。",
     "description": "Hint under the keep-completion-window toggle."
+  },
+  "settingsSaveNotification": {
+    "message": "儲存完成後顯示提示",
+    "description": "Settings toggle: show a system notice after a direct screenshot save."
+  },
+  "settingsSaveNotificationHint": {
+    "message": "開啟後，直接儲存成功或失敗時跳出系統提示。",
+    "description": "Hint under the save-notification toggle."
+  },
+  "saveNotifySuccess": {
+    "message": "$FILENAME$ 成功儲存",
+    "description": "System notice after a screenshot file is saved. Placeholder is the file name.",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "shot.png"
+      }
+    }
+  },
+  "saveNotifyFailed": {
+    "message": "$FILENAME$ 儲存失敗",
+    "description": "System notice when a screenshot file could not be saved. Placeholder is the file name.",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "shot.png"
+      }
+    }
   },
   "expressLabel": {
     "message": "一鍵 Express 模式",

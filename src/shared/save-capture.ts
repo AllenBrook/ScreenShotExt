@@ -11,6 +11,18 @@ export type CaptureFileContext = {
   height: number;
 };
 
+/** Template file name for a direct image save. PDF callers open the editor instead. */
+export function captureDownloadName(
+  capture: CaptureFileContext,
+  settings: Settings,
+  format: ExportFormat = settings.defaultFormat,
+  nameSuffix = '',
+): string {
+  const imageFormat = imageExportFormat(format);
+  const base = formatFilename(settings.filenameTemplate, capture);
+  return `${base}${nameSuffix}.${fileExtension(imageFormat)}`;
+}
+
 /** Download `capture` using Files-settings format (PDF callers handle PDF themselves). */
 export async function saveCaptureImage(
   capture: CaptureFileContext,
@@ -20,6 +32,5 @@ export async function saveCaptureImage(
 ): Promise<number> {
   const imageFormat = imageExportFormat(format);
   const dataUrl = await encodePngDataUrl(capture.dataUrl, imageFormat, settings.quality);
-  const base = formatFilename(settings.filenameTemplate, capture);
-  return downloadDataUrl(dataUrl, `${base}${nameSuffix}.${fileExtension(imageFormat)}`);
+  return downloadDataUrl(dataUrl, captureDownloadName(capture, settings, format, nameSuffix));
 }

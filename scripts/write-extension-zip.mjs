@@ -16,9 +16,15 @@ import { crc32, deflateRawSync } from 'node:zlib';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const ZIP_STEM = 'openscreenshotExt';
+/** Sideload archives live here, not in the repository root. */
+export const RELEASE_DIR = 'release';
 
 export function zipFileName(version) {
   return `${ZIP_STEM}-v${version}.zip`;
+}
+
+export function zipOutputFile(version) {
+  return join(RELEASE_DIR, zipFileName(version));
 }
 
 export function toZipName(fsPath) {
@@ -206,10 +212,12 @@ async function main() {
   const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
   const dist = join(ROOT, 'dist');
   const name = zipFileName(pkg.version);
-  const rootZip = join(ROOT, name);
-  await rm(rootZip, { force: true });
-  const { bytes, names } = await writeExtensionZip(dist, rootZip);
-  console.log(`wrote ${name} (${bytes} bytes, ${names.length} entries)`);
+  const outFile = join(ROOT, zipOutputFile(pkg.version));
+  await rm(outFile, { force: true });
+  // Older builds wrote the archive next to package.json. Drop that copy.
+  await rm(join(ROOT, name), { force: true });
+  const { bytes, names } = await writeExtensionZip(dist, outFile);
+  console.log(`wrote ${zipOutputFile(pkg.version)} (${bytes} bytes, ${names.length} entries)`);
 }
 
 const isCli = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];

@@ -40,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: firefox-submission
-          path: openscreenshot-firefox-*.zip
+          path: release/openscreenshot-firefox-*.zip
       - name: Submit listed update to Mozilla
         # Enable after the first listing has been created and reviewed on AMO.
         # Manual runs only prepare artifacts, avoiding duplicate submissions.
