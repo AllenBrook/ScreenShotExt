@@ -42,7 +42,9 @@ describe('download filename guard', () => {
       '/screen1/screenshot_example.com_Example Page_2026-10-26_115703.png',
     );
     expect(download).toHaveBeenCalledWith({
-      url: png,
+      url:
+        'data:application/octet-stream;filename=' +
+        'screen1%2Fscreenshot_example.com_Example%20Page_2026-10-26_115703.png;base64,iVBORw0KGgo=',
       filename: 'screen1/screenshot_example.com_Example Page_2026-10-26_115703.png',
       saveAs: false,
     });
@@ -91,6 +93,63 @@ describe('download filename guard', () => {
     const suggest = vi.fn();
     listener?.({ id: 99, filename: 'other.pdf' } as chrome.downloads.DownloadItem, suggest);
     expect(suggest).toHaveBeenCalledWith();
+  });
+
+  it('suggests the template path from the data URL after the worker forgot the queue', async () => {
+    let listener: FilenameListener | undefined;
+    vi.stubGlobal('chrome', {
+      downloads: {
+        onDeterminingFilename: {
+          addListener: (fn: FilenameListener) => {
+            listener = fn;
+          },
+        },
+      },
+    });
+    const { installDownloadFilenameGuard } = await import('../../src/shared/download');
+    installDownloadFilenameGuard();
+    const suggest = vi.fn();
+    const url =
+      'data:application/octet-stream;filename=' + 'screen1%2Fshot.png;base64,iVBORw0KGgo=';
+    listener?.({ id: 4, url, filename: '下载.png' } as chrome.downloads.DownloadItem, suggest);
+    expect(suggest).toHaveBeenCalledWith({
+      filename: 'screen1/shot.png',
+      conflictAction: 'uniquify',
+    });
+  });
+
+  it('saves a service-worker image through an offscreen blob', async () => {
+    const download = vi.fn(async () => 5);
+    const sendMessage = vi.fn(async (message: { type?: string }) =>
+      message.type === 'BLOB_DOWNLOAD' ? { id: 5 } : undefined,
+    );
+    const createDocument = vi.fn(async () => undefined);
+    const closeDocument = vi.fn(async () => undefined);
+    vi.stubGlobal('chrome', {
+      downloads: {
+        download,
+        search: async () => [{ state: 'complete' }],
+        onDeterminingFilename: { addListener: vi.fn() },
+      },
+      offscreen: { createDocument, closeDocument },
+      runtime: {
+        getContexts: async () => [],
+        sendMessage,
+        getURL: (path: string) => path,
+      },
+    });
+    const { downloadDataUrl, installDownloadFilenameGuard } =
+      await import('../../src/shared/download');
+    installDownloadFilenameGuard();
+    await expect(downloadDataUrl(png, 'shot.png')).resolves.toBe(5);
+    expect(download).not.toHaveBeenCalled();
+    expect(createDocument).toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'BLOB_DOWNLOAD',
+      dataUrl: png,
+      filename: 'shot.png',
+    });
+    expect(closeDocument).toHaveBeenCalled();
   });
 
   it('resolves waitForDownloadComplete on a terminal onChanged event', async () => {

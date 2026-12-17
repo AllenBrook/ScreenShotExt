@@ -411,8 +411,8 @@ async function ensureOffscreen(): Promise<void> {
   if (contexts.length > 0) return;
   await chrome.offscreen.createDocument({
     url: 'src/offscreen/index.html',
-    reasons: ['USER_MEDIA' as chrome.offscreen.Reason],
-    justification: 'Record the current tab with MediaRecorder.',
+    reasons: ['USER_MEDIA', 'BLOBS'] as chrome.offscreen.Reason[],
+    justification: 'Record the current tab, and save screenshots to Downloads.',
   });
 }
 

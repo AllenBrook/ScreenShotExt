@@ -1,6 +1,9 @@
 import './style.css';
-import type { CaptureProgress } from '../background/capture-progress';
+import { acceptProgressUpdate, type CaptureProgress } from '../background/capture-progress';
 import { copyImageToClipboard } from '../content/clipboard';
+import { waitForDownloadComplete } from '../shared/download';
+import { recordExportSuccess } from '../shared/rating';
+import { saveCaptureImage } from '../shared/save-capture';
 import { getSettings, openCapture } from '../shared/storage';
 
 const status = document.querySelector<HTMLElement>('#status')!;
@@ -53,7 +56,9 @@ function showError(key: string): void {
 }
 
 function render(state: CaptureProgress | null): void {
-  if (!state) return;
+  // Ignore a finishing ping that arrives after the ready result. That ping
+  // used to clear the capture id and skip the automatic local save.
+  if (!acceptProgressUpdate(currentState, state) || !state) return;
   currentState = state;
   const label = chrome.i18n.getMessage(
     state.result
@@ -179,28 +184,65 @@ copy.addEventListener('click', async () => {
   }
 });
 
-/** PNG / retry buttons: CAPTURE_QUICK_ACTION from this window, not the in-capture worker. */
-async function downloadCapture(action: 'png' | 'save'): Promise<boolean> {
-  const captureId = currentState?.captureId;
-  if (!captureId || png.disabled) return false;
+/**
+ * PNG / retry / automatic save. The file is written from this window. Asking
+ * the worker to download a `data:image` URL during capture is what Edge left
+ * at "starting" with no file; this document's blob download is the call that
+ * still runs after that worker has gone idle.
+ */
+async function downloadCapture(
+  action: 'png' | 'save',
+  captureId = currentState?.captureId,
+): Promise<boolean> {
+  if (!captureId) return false;
   setQuickBusy(true);
   try {
-    const response = await chrome.runtime.sendMessage({
-      type: 'CAPTURE_QUICK_ACTION',
-      action,
-      captureId,
-    });
-    if (response?.pdf) {
+    const capture = await openCapture(captureId);
+    if (!capture) {
+      showError('errSave');
+      return false;
+    }
+    const settings = await getSettings();
+    if (action === 'save' && settings.defaultFormat === 'pdf') {
       if (await openEditor(true)) window.close();
       return true;
     }
-    if (response?.ok) {
-      status.textContent = chrome.i18n.getMessage('captureSaved');
-      showResult('download');
-      return true;
+    const format = action === 'png' ? 'png' : settings.defaultFormat;
+    let saved = false;
+    try {
+      const id = await saveCaptureImage(capture, settings, format);
+      await waitForDownloadComplete(id).catch(() => undefined);
+      const [item] = await chrome.downloads.search({ id });
+      saved = item?.state !== 'interrupted';
+    } catch {
+      saved = false;
     }
-    showError('errSave');
-    return false;
+    // The in-window save is the one that still works after the worker has been
+    // idle. If it did not start, ask the worker once — same API as before.
+    if (!saved) {
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'CAPTURE_QUICK_ACTION',
+          action,
+          captureId,
+        });
+        if (response?.pdf) {
+          if (await openEditor(true)) window.close();
+          return true;
+        }
+        saved = response?.ok === true;
+      } catch {
+        saved = false;
+      }
+    }
+    if (!saved) {
+      showError('errSave');
+      return false;
+    }
+    if (action === 'png') void recordExportSuccess();
+    status.textContent = chrome.i18n.getMessage('captureSaved');
+    showResult('download');
+    return true;
   } catch {
     showError('errSave');
     return false;
@@ -222,21 +264,25 @@ async function exportPdfFromWindow(): Promise<boolean> {
 }
 
 async function waitForStashedCapture(captureId: string): Promise<boolean> {
-  for (let i = 0; i < 25; i++) {
-    if (await openCapture(captureId)) return true;
+  for (let i = 0; i < 40; i++) {
+    try {
+      if (await openCapture(captureId)) return true;
+    } catch {
+      // Storage can throw once while a cold worker is waking.
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return false;
 }
 
 /**
- * When this window reaches a finished result (including 「截图已就绪」), run
- * the same handlers the PNG / PDF buttons use. Image formats go through
- * `downloadCapture('save')` (identical to the PNG click, Files format
+ * When this window reaches a finished result (including 「截图已就绪」), save
+ * from this document with the Files template. Image formats go through
+ * `downloadCapture('save')` (same bytes as the PNG button, Files format
  * instead of hardcoded PNG). PDF goes through `exportPdfFromWindow`.
  * 通用 → 下载完成后继续显示完成窗口 is read from storage here — not only
- * from the progress payload — and the window closes after the PNG button's
- * success callback (`response.ok`, which waits for downloads.onChanged).
+ * from the progress payload — and the window closes after the download
+ * reaches a terminal state.
  */
 async function autoSave(captureId: string): Promise<void> {
   if (autoSavedCaptureId === captureId) return;
@@ -251,7 +297,7 @@ async function autoSave(captureId: string): Promise<void> {
       await exportPdfFromWindow();
       return;
     }
-    const ok = await downloadCapture('save');
+    const ok = await downloadCapture('save', captureId);
     if (!ok) return;
     const latest = await getSettings();
     if (latest.keepCompletionWindowAfterDownload === false) window.close();

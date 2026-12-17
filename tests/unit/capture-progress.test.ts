@@ -88,3 +88,42 @@ it('passes keep-after-download on editor ready so auto-save can close the window
     keepAfterDownload: false,
   });
 });
+
+it('does not let a finishing ping replace a ready capture', () => {
+  expect(
+    api.acceptProgressUpdate(
+      { percent: 100, result: 'download', captureId: 'cap' },
+      { percent: null },
+    ),
+  ).toBe(false);
+  expect(api.acceptProgressUpdate(null, { percent: 100, result: 'editor', captureId: 'cap' })).toBe(
+    true,
+  );
+});
+
+it('remembers a finished capture when the service worker restarts', async () => {
+  const bag: Record<string, unknown> = {};
+  const session = {
+    set: async (items: Record<string, unknown>) => {
+      Object.assign(bag, items);
+    },
+    remove: async (key: string) => {
+      delete bag[key];
+    },
+    get: async (key: string) => ({ [key]: bag[key] }),
+  };
+  (chrome as unknown as { storage: { session: typeof session } }).storage = { session };
+  await api.openCaptureProgress(1);
+  expect(
+    await api.finishCaptureProgress('download', 1, 'cap-9', { keepAfterDownload: false }),
+  ).toBe(true);
+
+  vi.resetModules();
+  const restarted = await import('../../src/background/capture-progress');
+  expect(restarted.getCaptureProgress()).toBeNull();
+  await expect(restarted.readCaptureProgress()).resolves.toMatchObject({
+    result: 'download',
+    captureId: 'cap-9',
+    keepAfterDownload: false,
+  });
+});

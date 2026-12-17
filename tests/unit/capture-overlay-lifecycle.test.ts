@@ -392,7 +392,7 @@ describe('screenshot capture overlay lifecycle', () => {
     captureAction = 'download';
     await capture('element');
     expect(fakeChrome.downloads.download).toHaveBeenCalledWith({
-      url: 'data:image/png;base64,finished',
+      url: 'data:application/octet-stream;filename=shot.png;base64,finished',
       filename: 'shot.png',
       saveAs: false,
     });
@@ -420,7 +420,7 @@ describe('screenshot capture overlay lifecycle', () => {
     captureAction = 'download';
     await capture();
     expect(fakeChrome.downloads.download).toHaveBeenCalledWith({
-      url: 'data:image/png;base64,finished',
+      url: 'data:application/octet-stream;filename=shot.png;base64,finished',
       filename: 'shot.png',
       saveAs: false,
     });

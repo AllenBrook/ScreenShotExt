@@ -456,8 +456,8 @@ async function main() {
     console.log(
       'Residual Edge risk: this Chromium has no third-party onDeterminingFilename (IDM). ' +
         'The SW filename guard still re-suggests the template there. If IDM still drops ' +
-        'the name after this path, that is Edge-only; the ready window now uses the same ' +
-        'CAPTURE_QUICK_ACTION save API as the PNG button, with Files defaultFormat.',
+        'the name after this path, that is Edge-only; the ready window saves from its own ' +
+        'document with the Files template, same as the PNG button.',
     );
   } finally {
     if (browser) await browser.close();

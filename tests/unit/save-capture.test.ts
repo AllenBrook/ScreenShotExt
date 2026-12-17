@@ -27,7 +27,9 @@ describe('saveCaptureImage', () => {
     );
     expect(id).toBe(11);
     expect(download).toHaveBeenCalledWith({
-      url: png,
+      url:
+        'data:application/octet-stream;filename=' +
+        'shot_example.com_Example%20Page.png;base64,iVBORw0KGgo=',
       filename: 'shot_example.com_Example Page.png',
       saveAs: false,
     });

@@ -3,6 +3,7 @@ import {
   closeCaptureProgress,
   setCaptureProgress,
   getCaptureProgress,
+  readCaptureProgress,
   finishCaptureProgress,
 } from './capture-progress';
 import {
@@ -354,8 +355,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
     return false;
   }
   if ((message as { type?: string })?.type === 'GET_CAPTURE_PROGRESS') {
-    sendResponse(getCaptureProgress());
-    return false;
+    // Async: a worker restarted after the capture finished has nothing in
+    // memory, and the completion window still needs the stashed capture id.
+    void readCaptureProgress().then(sendResponse);
+    return true;
   }
   if ((message as { type?: string })?.type === 'CAPTURE_QUICK_ACTION') {
     void handleCaptureQuickAction(message).then(sendResponse);
@@ -929,11 +932,13 @@ async function deliverCapture(
     return true;
   }
 
-  // The completion window starts the save itself: a `chrome.downloads.download`
-  // from this worker during capture is what Edge showed as "starting" without
-  // writing a file, while the same call after the window's PNG click worked.
-  // Visible/region/element never open that window, so they still save here.
-  // Editor / clipboard results use the same window auto-save (「截图已就绪」).
+  // The completion window writes the file itself, from a document. A
+  // `data:image` download started in this worker during capture is what Edge
+  // left at "starting" without writing a file; the same call after the
+  // window's PNG click did write one. Auto-save used to make that during-capture
+  // call. Visible/region/element never open the window, so they save through
+  // an offscreen blob. Editor / clipboard results use the same window
+  // auto-save (「截图已就绪」).
   const shown = await finishCaptureProgress('download', windowId, captureId, {
     keepAfterDownload,
   });
